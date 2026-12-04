@@ -213,7 +213,7 @@
         // ==========================================
         // API KEY IMGBB 
         // ==========================================
-        const IMGBB_API_KEY = "1cf0e124a2fddb7f011791dd1fe9b1a6"; 
+        https://script.google.com/macros/s/AKfycbxHwvimSYNwAqNeOjI_sAxaq2ClZf4BmTDqPajmMSFzyXIhpmycRrtlbFKc_KQVQlV2/exec 
 
         // Global Environment Variables
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'oli-kiln-app';
@@ -645,8 +645,45 @@
         };
 
         // ==========================================
-        // PROSES UPLOAD MENGGUNAKAN API PIHAK KETIGA (IMGBB)
+        // PROSES UPLOAD MENGGUNAKAN API PIHAK KETIGA (GDrive)
         // ==========================================
+        // ==========================================
+// URL GOOGLE APPS SCRIPT (PENGGANTI IMGBB)
+// ==========================================
+const GOOGLE_SCRIPT_URL = "TEMPEL_URL_WEB_APP_APPS_SCRIPT_ANDA_DI_SINI";
+
+// Fungsi kompresi foto otomatis sebelum dikirim
+function compressImage(file, maxWidth = 1024, quality = 0.75) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (event) => {
+            const img = new Image();
+            img.src = event.target.result;
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width;
+                let height = img.height;
+
+                if (width > maxWidth) {
+                    height = Math.round((height * maxWidth) / width);
+                    width = maxWidth;
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+
+                const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                const base64Data = dataUrl.split(',')[1];
+                resolve({ base64: base64Data, mimeType: 'image/jpeg' });
+            };
+            img.onerror = (err) => reject(err);
+        };
+        reader.onerror = (err) => reject(err);
+    });
+}
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             
@@ -665,25 +702,33 @@
             submitBtn.innerHTML = `<svg class="animate-spin h-5 w-5 mr-2 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Mengunggah Foto...`;
 
             try {
-                // Upload Foto ke ImgBB
+                // Upload Foto ke GDrive
                 let fotoUrl = "";
-                const formData = new FormData();
-                formData.append('image', file);
-                
-                // Tambahkan baris ini untuk memberi label nama khusus:
-                formData.append('name', 'Stasiun_Angin_' + document.getElementById('area').value + '_' + document.getElementById('shift').value);
+const compressed = await compressImage(file);
 
-                const imgbbResponse = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-                    method: 'POST',
-                    body: formData
-                });
-                
-                const imgbbResult = await imgbbResponse.json();
-                
-                if (imgbbResult.success) {
-                    fotoUrl = imgbbResult.data.url; 
-                } else {
-                    throw new Error("Gagal mengunggah ke server gambar.");
+const now = new Date();
+const tglFolder = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+const jamFile = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}-${String(now.getSeconds()).padStart(2, '0')}`;
+const areaVal = document.getElementById('area') ? document.getElementById('area').value : 'Area';
+const shiftVal = document.getElementById('shift').value;
+
+const driveResponse = await fetch(GOOGLE_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+        tanggal: tglFolder,
+        fileName: `${areaVal}_${shiftVal}_${jamFile}.jpg`,
+        mimeType: compressed.mimeType,
+        base64: compressed.base64
+    })
+});
+
+const driveResult = await driveResponse.json();
+if (driveResult.status === 'success') {
+    fotoUrl = driveResult.url;
+} else {
+    throw new Error(driveResult.message || "Gagal mengunggah foto ke Google Drive.");
+}
                 }
 
                 // Simpan Data Teks ke Firebase Firestore
